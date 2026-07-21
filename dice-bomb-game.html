@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>주사위 폭탄 게임</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+    background: linear-gradient(135deg, #1e1e2f, #2d2d44);
+    color: #fff;
+  }
+
+  .card {
+    background: rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 48px 40px;
+    text-align: center;
+    width: 340px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+  }
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+  }
+
+  p.desc {
+    margin: 0 0 28px;
+    color: #b8b8cc;
+    font-size: 14px;
+  }
+
+  .dice {
+    font-size: 90px;
+    line-height: 1;
+    margin-bottom: 20px;
+    transition: transform 0.15s ease;
+  }
+
+  .dice.rolling {
+    animation: shake 0.1s infinite;
+  }
+
+  @keyframes shake {
+    0% { transform: rotate(0deg); }
+    25% { transform: rotate(-15deg); }
+    50% { transform: rotate(15deg); }
+    75% { transform: rotate(-10deg); }
+    100% { transform: rotate(0deg); }
+  }
+
+  .result {
+    min-height: 60px;
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 24px;
+  }
+
+  .result.safe { color: #7ee787; }
+  .result.bomb {
+    color: #ff6b6b;
+    animation: pop 0.3s ease;
+  }
+
+  @keyframes pop {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  button {
+    background: linear-gradient(135deg, #6c5ce7, #a29bfe);
+    color: #fff;
+    border: none;
+    padding: 14px 32px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(108, 92, 231, 0.5);
+  }
+
+  button:active {
+    transform: translateY(0);
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .stats {
+    margin-top: 20px;
+    font-size: 13px;
+    color: #888;
+  }
+
+  .card {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card.shake {
+    animation: cardShake 0.4s ease;
+  }
+
+  @keyframes cardShake {
+    0%, 100% { transform: translate(0, 0); }
+    10% { transform: translate(-8px, -4px); }
+    20% { transform: translate(8px, 4px); }
+    30% { transform: translate(-8px, 4px); }
+    40% { transform: translate(8px, -4px); }
+    50% { transform: translate(-6px, 2px); }
+    60% { transform: translate(6px, -2px); }
+    70% { transform: translate(-4px, 2px); }
+    80% { transform: translate(4px, -2px); }
+    90% { transform: translate(-2px, 0); }
+  }
+
+  .flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .flash.active {
+    animation: flashPop 0.35s ease;
+  }
+
+  @keyframes flashPop {
+    0% { opacity: 0.9; }
+    100% { opacity: 0; }
+  }
+
+  .particle {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff9f43;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+  }
+
+  .particle.go {
+    animation: burst 0.7s ease-out forwards;
+  }
+
+  @keyframes burst {
+    0% {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3);
+    }
+  }
+
+  .boom-text {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%) scale(0);
+    font-size: 48px;
+    z-index: 7;
+    pointer-events: none;
+  }
+
+  .boom-text.go {
+    animation: boomPop 0.5s ease-out forwards;
+  }
+
+  @keyframes boomPop {
+    0% { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+    50% { transform: translate(-50%, -50%) scale(1.4); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="card" id="card">
+    <div class="flash" id="flash"></div>
+    <h1>🎲 주사위 폭탄 게임</h1>
+    <p class="desc">주사위를 던져서 5가 나오면 폭탄이 터집니다!</p>
+
+    <div class="dice" id="dice">🎲</div>
+    <div class="result" id="result">버튼을 눌러 주사위를 굴려보세요</div>
+
+    <button id="rollBtn" onclick="rollDice()">주사위 던지기</button>
+
+    <div class="stats" id="stats">시도: 0회 · 폭탄: 0회</div>
+  </div>
+
+<script>
+  const diceFaces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const diceEl = document.getElementById('dice');
+  const resultEl = document.getElementById('result');
+  const btn = document.getElementById('rollBtn');
+  const statsEl = document.getElementById('stats');
+  const cardEl = document.getElementById('card');
+  const flashEl = document.getElementById('flash');
+
+  let tryCount = 0;
+  let bombCount = 0;
+
+  function explode() {
+    // 화면 흔들림
+    cardEl.classList.remove('shake');
+    void cardEl.offsetWidth; // 리플로우로 애니메이션 재시작
+    cardEl.classList.add('shake');
+
+    // 플래시
+    flashEl.classList.remove('active');
+    void flashEl.offsetWidth;
+    flashEl.classList.add('active');
+
+    // 파편들
+    const colors = ['#ff9f43', '#ff6b6b', '#feca57', '#ff4757', '#f8b400'];
+    for (let i = 0; i < 18; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const angle = (Math.PI * 2 * i) / 18 + Math.random() * 0.3;
+      const distance = 80 + Math.random() * 60;
+      const dx = Math.cos(angle) * distance;
+      const dy = Math.sin(angle) * distance;
+      p.style.setProperty('--dx', `${dx}px`);
+      p.style.setProperty('--dy', `${dy}px`);
+      p.style.background = colors[Math.floor(Math.random() * colors.length)];
+      p.style.width = p.style.height = `${6 + Math.random() * 8}px`;
+      cardEl.appendChild(p);
+
+      requestAnimationFrame(() => {
+        p.classList.add('go');
+      });
+
+      setTimeout(() => p.remove(), 750);
+    }
+
+    // BOOM 텍스트
+    const boom = document.createElement('div');
+    boom.className = 'boom-text';
+    boom.textContent = '💥';
+    cardEl.appendChild(boom);
+    requestAnimationFrame(() => boom.classList.add('go'));
+    setTimeout(() => boom.remove(), 550);
+  }
+
+  function rollDice() {
+    btn.disabled = true;
+    diceEl.classList.add('rolling');
+    resultEl.className = 'result';
+    resultEl.textContent = '굴리는 중...';
+
+    let counter = 0;
+    const shakeInterval = setInterval(() => {
+      diceEl.textContent = diceFaces[Math.floor(Math.random() * 6) + 1];
+      counter++;
+      if (counter > 8) {
+        clearInterval(shakeInterval);
+        finishRoll();
+      }
+    }, 80);
+  }
+
+  function finishRoll() {
+    const number = Math.floor(Math.random() * 6) + 1;
+    diceEl.classList.remove('rolling');
+    diceEl.textContent = diceFaces[number];
+
+    tryCount++;
+
+    if (number === 5) {
+      bombCount++;
+      resultEl.classList.add('bomb');
+      resultEl.textContent = `💣 펑!!! 폭탄이 터졌습니다! (${number})`;
+      explode();
+    } else {
+      resultEl.classList.add('safe');
+      resultEl.textContent = `✅ 안전합니다. (${number})`;
+    }
+
+    statsEl.textContent = `시도: ${tryCount}회 · 폭탄: ${bombCount}회`;
+    btn.disabled = false;
+  }
+</script>
+
+</body>
+</html>
